@@ -98,9 +98,65 @@ module SolidBatch
     c1.red == c2.red && c1.green == c2.green && c1.blue == c2.blue
   end
 
+  # A solid is subtracted when the solid itself has the subtract color, or
+  # when all its faces show it (faces painted inside the group or component).
   def self.is_subtract_solid?(entity)
-    return false unless entity.material
-    color_match?(entity.material.color, subtract_color)
+    sub = subtract_color
+    return true if entity.material && color_match?(entity.material.color, sub)
+    hits, total = subtract_face_count(entity, sub)
+    total > 0 && hits == total
+  end
+
+  # Only some faces show the subtract color: the solid is not subtracted
+  # (Combine All asks before uniting it as a base object).
+  def self.partly_subtract_colored?(entity)
+    return false if is_subtract_solid?(entity)
+    subtract_face_count(entity)[0] > 0
+  end
+
+  # [faces that show the subtract color, faces] of a group or component. A
+  # face shows its front material, else its back material, else the
+  # material of the group or component.
+  def self.subtract_face_count(entity, sub = subtract_color)
+    faces = entity.definition.entities.grep(Sketchup::Face)
+    hits = faces.count do |f|
+      m = f.material || f.back_material || entity.material
+      m && color_match?(m.color, sub)
+    end
+    [hits, faces.length]
+  end
+
+  # The one color shown by all the faces of a group or component, or nil
+  # (no face, faces of different colors, or faces without material).
+  def self.shown_color(entity)
+    color = nil
+    entity.definition.entities.grep(Sketchup::Face).each do |f|
+      m = f.material || f.back_material || entity.material
+      return nil unless m
+      return nil if color && !color_match?(color, m.color)
+      color ||= m.color
+    end
+    color
+  end
+
+  # The subtract steps paint the faces they create with the color of the
+  # tool (walls of the holes): those faces get the default material, so the
+  # result shows the color of the base. Returns the number of faces changed.
+  def self.clear_subtract_faces(solid, sub = subtract_color)
+    count = 0
+    solid.definition.entities.grep(Sketchup::Face).each do |f|
+      hit = false
+      if f.material && color_match?(f.material.color, sub)
+        f.material = nil
+        hit = true
+      end
+      if f.back_material && color_match?(f.back_material.color, sub)
+        f.back_material = nil
+        hit = true
+      end
+      count += 1 if hit
+    end
+    count
   end
 
   # -------------------------------------------------------------------
@@ -131,20 +187,27 @@ module SolidBatch
   def self.do_set_subtract_color
     model = Sketchup.active_model
     sel = model.selection.to_a
-    entity = sel.find { |e|
-      (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.material
-    }
+    solids = sel.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+    entity = solids.find { |e| e.material }
+    color = entity ? entity.material.color : nil
+    # Else a group or component whose faces all show one color.
+    unless color
+      solids.each do |e|
+        color = shown_color(e)
+        break if color
+      end
+    end
 
-    unless entity
+    unless color
       UI.messagebox(
-        "Select a group or component with a material/color applied.\n" \
+        "Select a group or component with a material/color applied " \
+        "(to the object, or to all its faces).\n" \
         "That color will be used to identify objects to subtract in Combine All.",
         MB_OK
       )
       return
     end
 
-    color = entity.material.color
     save_subtract_color(color)
     UI.messagebox(
       "Subtract color set to RGB(#{color.red}, #{color.green}, #{color.blue}).\n" \
@@ -237,6 +300,28 @@ module SolidBatch
     end
 
     model = Sketchup.active_model
+    # Solids with only some faces of the subtract color are united as base
+    # objects: asked first (No: nothing changed, those solids selected).
+    partly = union_solids.select { |s| partly_subtract_colored?(s) }
+    if partly.any?
+      answer = UI.messagebox(
+        "#{partly.length} object(s) have only some of their faces in the subtract color " \
+        "RGB(#{sub_color.red}, #{sub_color.green}, #{sub_color.blue}).\n" \
+        "They will be united as base objects, not subtracted.\n\n" \
+        "Continue?\n\n" \
+        "Yes: Combine All continues.\n" \
+        "No: nothing is changed; these objects are selected. To subtract them, " \
+        "paint all their faces (or the object itself) with the subtract color.",
+        MB_YESNO
+      )
+      unless answer == IDYES
+        model.selection.clear
+        model.selection.add(partly)
+        puts "[Solid Batch] Combine All stopped: #{partly.length} object(s) partly of the subtract color"
+        return
+      end
+    end
+
     op_name = "Solid Batch — Combine All (#{mode_label})"
     first_op = true
     total_steps = (union_solids.length > 1 ? union_solids.length - 1 : 0) + subtract_solids.length
@@ -298,6 +383,18 @@ module SolidBatch
         end
       end
       step = nil
+
+      # Faces painted with the subtract color by the subtract steps get the
+      # default material (same undo step; an error undoes Combine All).
+      if subtract_solids.any? && result && result.valid?
+        model.start_operation(op_name, true, false, !first_op)
+        first_op = false
+        open_op = true
+        cleared = clear_subtract_faces(result, sub_color)
+        model.commit_operation
+        open_op = false
+        puts "[Solid Batch]   Phase 2: #{cleared} face(s) of the subtract color set to the default material"
+      end
 
       # Phase 3: Circle and arc restoration on the final result
       skip_message = nil

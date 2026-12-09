@@ -34,6 +34,31 @@ foreach ($version in $Versions) {
     if (-not $majors.ContainsKey($version)) { Write-Host "Unknown SketchUp version: $version (2017 or 2021)"; exit 2 }
 }
 
+# Copy of the preferences before they are written, in
+# %USERPROFILE%\claude-backups\<date>\LOCALAPPDATA\..., the 5 latest kept.
+# False when the copy failed: the file is then not touched.
+function Backup-Preferences([string]$path) {
+    $root = Join-Path $env:USERPROFILE 'claude-backups'
+    $relative = 'LOCALAPPDATA' + $path.Substring($env:LOCALAPPDATA.Length)
+    $copy = Join-Path (Join-Path $root (Get-Date -Format 'yyyy-MM-dd_HHmmss')) $relative
+    try {
+        New-Item -ItemType Directory -Force (Split-Path -Parent $copy) | Out-Null
+        Copy-Item $path $copy -Force
+        if ((Get-Item $copy).Length -ne (Get-Item $path).Length) { return $false }
+    } catch {
+        return $false
+    }
+    Write-Host "  Preferences backed up: $copy"
+    try {
+        Get-ChildItem $root -Directory | Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName $relative } | Where-Object { Test-Path $_ } |
+            Select-Object -Skip 5 | ForEach-Object { Remove-Item $_ -Force }
+    } catch {
+        Write-Host "  Older backups not removed: $($_.Exception.Message)"
+    }
+    $true
+}
+
 if (Get-Process SketchUp -ErrorAction SilentlyContinue) {
     Write-Host 'SketchUp is running: close it first (the tests never touch an open session).'
     exit 2
@@ -71,8 +96,12 @@ foreach ($version in $Versions) {
     } elseif (Test-Path $prefs) {
         $text = [IO.File]::ReadAllText($prefs, $utf8)
         if ($text -match $welcomeOn) {
-            [IO.File]::WriteAllText($prefs, ($text -replace $welcomeOn, '${1}false'), $utf8)
-            $welcomeSwitched = $true
+            if (Backup-Preferences $prefs) {
+                [IO.File]::WriteAllText($prefs, ($text -replace $welcomeOn, '${1}false'), $utf8)
+                $welcomeSwitched = $true
+            } else {
+                Write-Host "  $prefs could not be backed up: not touched (welcome screen left as it is)."
+            }
         }
     }
 

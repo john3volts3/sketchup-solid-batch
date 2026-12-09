@@ -1,6 +1,6 @@
 # Solid Batch — Document des exigences produit (PRD)
 
-Version du document : 2026-10-26 (livraison 2.5.0). Le *quoi* et le *pourquoi* ; le *comment* est dans `docs/FSD_FR.md` / `docs/FSD_EN.md`.
+Version du document : 2026-12-09 (livraison 2.5.1). Le *quoi* et le *pourquoi* ; le *comment* est dans `docs/FSD_FR.md` / `docs/FSD_EN.md`.
 
 ## 1. Contexte et problème
 
@@ -45,6 +45,9 @@ Pour concevoir des pièces techniques (impression 3D, assemblages) dans SketchUp
 | EF-05 | Restauration des cercles et arcs sur le résultat : cercles natifs (plans, cylindres, troncs de cône), soudure de secours ; aussi avant SketchUp 2020.1 | indispensable | livrée en v2.1.0 (cercles), v2.2.0 (arcs), v2.3.0 (natifs) ; avant 2020.1 en v2.4.0 |
 | EF-06 | Validation des solides de la sélection (au moins 2 solides) | indispensable | livrée en v2.0.0 |
 | EF-07 | Sans SketchUp Pro (Make) : Combine All par le moteur Ruby, même résultat que sous Pro ; une seule ligne, commentée par défaut, réserve Combine All à Pro (message « PRO Only vs. main.rb:<ligne> », rien de modifié) ; un seul contrôle de l'édition dans tout le plugin | important | livrée en v2.4.0 (message), v2.5.0 (moteur Ruby par défaut) |
+| EF-08 | Solide à soustraire reconnu aussi quand **toutes ses faces** ont la couleur de soustraction (et non le groupe/composant lui-même) ; *Set Subtract Color* accepte un tel solide | indispensable | livrée en v2.5.1 |
+| EF-09 | Solide dont une partie seulement des faces a la couleur de soustraction : avertissement avant Combine All, question Oui/Non (Non : rien de modifié, ces solides sélectionnés) | important | livrée en v2.5.1 |
+| EF-10 | Faces du résultat peintes de la couleur de soustraction par la soustraction (parois des trous) : remises à la matière par défaut, pour ne pas laisser de faces de cette couleur çà et là | important | livrée en v2.5.1 |
 
 ## 6. Exigences non fonctionnelles
 
@@ -78,6 +81,7 @@ Pour concevoir des pièces techniques (impression 3D, assemblages) dans SketchUp
 | EF-01, EF-05 | T04 : plaque à 2 trous → volume exact, outils effacés, 96 arêtes en cercles natifs |
 | EF-04 | T08, T09 : seuil et Yes / No respectés ; valeurs invalides ramenées aux défauts |
 | EF-05 | T07 : cylindre aux cercles éclatés → 2 cercles natifs, dans toutes les versions |
+| EF-08, EF-09, EF-10 | T16 (natif et moteur Ruby) : outil aux faces peintes soustrait, aucune face de la couleur de soustraction sur le résultat ; outil peint sauf une face → question, Non = rien de modifié et outil sélectionné, Oui = union ; T17 : *Set Subtract Color* depuis des faces d'une seule couleur, refus si deux couleurs ; T04 : aucune face de la couleur de soustraction sur le résultat |
 | EF-06 | T06 : messages « Select at least 2 » et « No base objects found » |
 | EF-07 | T02 à T05, T08, T12, T13 avec le moteur Ruby (Make 2017, et Make simulé sous Pro) : mêmes résultats que les booléens natifs ; T15 : base composant partagée ; T10 : un seul `is_pro?`, ligne Pro seulement commentée par défaut, décommentée → « PRO Only vs. main.rb:<ligne> », rien de modifié |
 | NF-01, NF-02 | T11, T12 : grilles = parcours complet ; 13 cas identiques ancienne / nouvelle méthode ; plaque à 20 trous au moins 2 fois plus rapide |
@@ -90,6 +94,7 @@ Pour concevoir des pièces techniques (impression 3D, assemblages) dans SketchUp
 - **Décision (2026-10-26)** : version 2.4.0, outils de test dans le dépôt public, release GitHub avec le `.rbz`.
 - **Décision (2026-10-26, 2.4.1)** : en cas d'échec d'une étape, le modèle revient comme avant et un message clair nomme l'étape et le solide, qui est sélectionné. Vérifié par la batterie : SketchUp annule déjà toute la chaîne d'étapes quand l'étape qui échoue est annulée (T14) ; le constat inverse, écrit à la livraison 2.4.0, était faux.
 - **Décision (2026-10-26, 2.5.0)** : pas de diffusion par l'Extension Warehouse. Sa règle (citée par Eneroth dans `menu.rb` d'Eneroth Solid Tools) n'accepte une extension qui reproduit une fonction de Pro que si elle est réservée à Pro. Hors de ce magasin (GitHub, SketchUcation), rien n'empêche de proposer le moteur aux utilisateurs de Make ; la licence MIT le permet. Make est donc débloqué par défaut dans Solid Batch, Solid Procedural et Solid for Maker, avec une seule ligne pour le bloquer.
+- **Décision (2026-12-09, 2.5.1)** : un solide est soustrait si le groupe/composant a la couleur de soustraction (comme avant) ou si toutes ses faces l'affichent (matière avant, sinon arrière, sinon celle du groupe/composant). Une partie seulement des faces de cette couleur → avertissement et question Oui/Non (choix de l'utilisateur, plutôt qu'un arrêt ou une simple information). Les faces peintes de la couleur de soustraction par la soustraction reprennent la matière par défaut (demande de l'utilisateur) ; conséquence assumée : une face de la base peinte exprès de cette couleur la perd aussi.
 
 ## 10. Historique des livraisons
 
@@ -104,3 +109,4 @@ Pour concevoir des pièces techniques (impression 3D, assemblages) dans SketchUp
 | 2026-10-26 | 2.4.0 | `5f57c96` | EF-04 et EF-05 dans toutes les versions, EF-07, NF-01, NF-02, NF-05 (étendue), NF-06 (moteur Ruby), NF-07 |
 | 2026-10-26 | 2.4.1 | `d65a0d3` | NF-10 |
 | 2026-10-26 | 2.5.0 | voir l'étiquette `v2.5.0` | EF-07 (moteur Ruby par défaut sous Make), NF-11 |
+| 2026-12-09 | 2.5.1 | voir l'étiquette `v2.5.1` | EF-08 (outils aux faces peintes), EF-09 (avertissement Oui/Non), EF-10 (parois des trous remises à la matière par défaut) |

@@ -38,7 +38,7 @@ In SketchUp Pro, all operations use the native boolean engine. In SketchUp Make,
 
 ## Quick Start
 
-1. Paint the objects you want to subtract with a specific color (e.g. red)
+1. Paint the objects you want to subtract with a specific color (e.g. red): the object itself, or all its faces
 2. Use **Set Subtract Color** to register that color
 3. Select all your solids (bases + tools)
 4. Click **Combine All (Union)** or **Combine All (Shell)**
@@ -107,7 +107,7 @@ Sous SketchUp Pro, toutes les opérations utilisent le moteur booléen natif. So
 
 ## Demarrage rapide
 
-1. Peindre les objets a soustraire avec une couleur specifique (ex. rouge)
+1. Peindre les objets a soustraire avec une couleur specifique (ex. rouge) : l'objet lui-meme, ou toutes ses faces
 2. Utiliser **Set Subtract Color** pour enregistrer cette couleur
 3. Selectionner tous vos solides (bases + outils)
 4. Cliquer sur **Combine All (Union)** ou **Combine All (Shell)**

@@ -1,7 +1,7 @@
 # Solid Batch — Functional Specification Document
 
-**Version:** 2.5.0
-**Date:** 2026-10-26
+**Version:** 2.5.1
+**Date:** 2026-12-09
 **Author:** DRO
 
 ---
@@ -54,7 +54,7 @@ Solid Batch is a SketchUp plugin (Pro and Make) that enables batch boolean opera
 |-------|-------------|
 | **Input** | Selection of 2+ solid groups/components |
 | **Precondition** | At least one solid must NOT have the subtract color |
-| **Process** | 1. Separate selection into base solids and tool solids by subtract color. 2. Sequentially union all base solids using `Group#union`. 3. Sequentially subtract all tool solids using `Group#subtract`. |
+| **Process** | 1. Separate selection into base solids and tool solids by subtract color: a solid is a tool if the group/component itself has that color, **or if all its faces show it** (faces painted inside; for each face: front material, else back material, else the material of the group/component). If base solids have only some of their faces in that color: Yes/No question ("N object(s) have only some of their faces in the subtract color… Continue?"); No = nothing is changed, those solids are selected. 2. Sequentially union all base solids using `Group#union`. 3. Sequentially subtract all tool solids using `Group#subtract`. 4. Faces of the result that have the subtract color (walls of the holes, painted by the subtraction with the tool's color) get the default material (front and back), in the same undo step: the result keeps the color of the base and does not trigger the Yes/No question on the next run. |
 | **Output** | A single solid group/component containing the result |
 | **Undo** | Entire operation reverts with a single Ctrl+Z |
 | **Error handling** | If a step fails (nil or non-solid result, or error): the step is aborted and, with it, every step already done (SketchUp undoes the whole chain of chained operations, checked by T14); the model is back as it was before Combine All, the previous action of the user stays. Message: step n of N, operation (e.g. "Subtract 2 of 3"), solid (name, position), reason; that solid is selected |
@@ -74,8 +74,8 @@ Solid Batch is a SketchUp plugin (Pro and Make) that enables batch boolean opera
 
 | Field | Description |
 |-------|-------------|
-| **Input** | Selection containing at least one group/component with a material applied |
-| **Process** | Read the material color from the first matching entity; persist RGB values to SketchUp registry |
+| **Input** | Selection containing at least one group/component with a material applied, or whose faces all show one color |
+| **Process** | Read the material color of the first group/component that has one; else the common color of the faces of the first group/component whose faces all have the same color; persist RGB values to SketchUp registry |
 | **Output** | Confirmation message showing the registered RGB color |
 | **Persistence** | Color is stored in SketchUp registry under `SolidBatch` namespace; survives application restart |
 | **Default** | Red (255, 0, 0) if no color has been set |
@@ -174,13 +174,17 @@ solid_batch/
 SolidBatch                  # Top-level namespace
   PLUGIN_DIR                  # Plugin directory path
   PLUGIN_NAME                 # "Solid Batch"
-  VERSION                     # "2.4.0"
+  VERSION                     # "2.5.1"
 
   # Color management
   subtract_color()            # Read persisted color
   save_subtract_color(color)  # Write color to registry
   color_match?(c1, c2)        # Compare two colors by RGB
-  is_subtract_solid?(entity)  # Check if entity has subtract color
+  is_subtract_solid?(entity)  # Tool: the entity, or all its faces, have the subtract color
+  partly_subtract_colored?(e) # Base with only some faces of that color (Yes/No question)
+  subtract_face_count(e)      # [faces of the subtract color, faces]
+  shown_color(e)              # Common color of all the faces, or nil
+  clear_subtract_faces(s)     # Faces of the result of the subtract color -> default material
 
   # Circle and arc repair options
   auto_repair_large()         # Read persisted Yes/No toggle
@@ -228,7 +232,10 @@ Check the edition (Sketchup.is_pro?) — without Pro: Ruby engine (Pro only opti
 get_solids(2) — validate selection
   |
   v
-Separate solids by subtract color
+Separate solids by subtract color (object, or all its faces)
+  |
+  v
+Base solids with only some faces of that color? -> Yes/No (No: nothing changed, selection)
   |
   v
 Phase 1: sequential union/outer_shell of base solids
@@ -245,6 +252,9 @@ Phase 1: sequential union/outer_shell of base solids
   |     tool[1].subtract(result) -> commit -> ...
   |
   +---> Status bar: "Solid Batch — Subtract 7/13 (54%)"
+  |
+  +---> Faces of the result of the subtract color -> default material
+  |     (start_operation(transparent = true), clear_subtract_faces)
   |
   +---> Phase 3: circle AND arc restoration on the final result
   |   edge_count = CircleRestore.count_edges(result)
@@ -321,6 +331,7 @@ All user-facing messages use `UI.messagebox` with `MB_OK`. Error messages includ
 | Fewer than 2 solids selected | Show count message, abort |
 | Without SketchUp Pro, Pro only option (line uncommented) | Show "PRO Only vs. main.rb:<line>", abort (nothing changed) |
 | All solids have subtract color | Show "no base objects" message, abort |
+| Base solid with only some faces of the subtract color | Yes/No question; Yes: united as a base; No: nothing changed, those solids selected |
 | Boolean step fails (nil/invalid result) | Abort the step and the steps already done (model as before), message: step n/N, operation, solid (name, position), reason; solid selected |
 | Circle/arc restoration fails (Phase 3) | Abort Phase 3 only (boolean result kept, circles left as they were), log backtrace, show message |
 | Exception during a step | As a failed step, with the error message; between two steps (no open operation), the steps already done are undone by `Sketchup.undo`; backtrace (first 10 lines) in the console |
@@ -339,3 +350,4 @@ All user-facing messages use `UI.messagebox` with `MB_OK`. Error messages includ
 | 2.4.0 | 2026-10-26 | Native circles and arcs before SketchUp 2020.1 too (the `weld` guard now only blocks the weld fallback); Set Repair Options in every version. `repair_holes` made faster with grids (same result; plate with 20 holes 9.6 → 2.2 s). Without SketchUp Pro, Combine All shows "PRO Only" (one edition check, `Sketchup.is_pro?`); `respond_to?(mode)` check removed. Added `solid_operations.rb` (Ruby boolean engine of Solid for Maker 1.0.1, Eneroth Solid Tools, MIT). Automatic test battery `tools/tests` (SketchUp 2021 and Make 2017). |
 | 2.4.1 | 2026-10-26 | Failed step of Combine All: clear message (step n/N, operation, solid with name and position, reason), solid of the step selected, model unchanged (checked: SketchUp undoes the whole chain, T14; failures forced at the start, in the middle, at the end and Ruby error, T13). Error between two steps: steps already done undone. |
 | 2.5.0 | 2026-10-26 | SketchUp Make: Combine All with the Ruby engine by default; one (commented) line sets Combine All to Pro only ("PRO Only vs. main.rb:<line>"). Eneroth's MIT notice reproduced exactly ("Copyright (c) 2017 Julia Christina Eneroth"). Test battery: every Combine All test also with the Ruby engine (Make 2017, and Make simulated in Pro). |
+| 2.5.1 | 2026-12-09 | Subtract solid also recognized when its faces (not the group/component) have the subtract color; before, it was united to the base instead of being subtracted. Base solid with only some faces of that color: Yes/No question before Combine All. Faces of the result painted with the subtract color by the subtraction: default material. *Set Subtract Color* accepts a solid whose faces all have one color. Tests T16, T17; T04 checks that no face of the subtract color is left. |

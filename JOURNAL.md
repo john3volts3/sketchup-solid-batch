@@ -8,6 +8,23 @@
 
 ---
 
+## Session du 2026-12-09
+
+### Livraison 2.5.1 — outils dont ce sont les faces qui ont la couleur de soustraction
+
+- **Demande utilisateur** : `exemple.skp` (non suivi) : les objets se soustraient bien avec l'outil Subtract de SketchUp, mais pas avec Combine All.
+- **Diagnostic** (SketchUp 2021 lancé sur une copie du fichier, script de diagnostic hors dépôt) : un groupe blanc et 176 composants dont la matière de l'instance est vide et dont les **faces** sont peintes de la couleur de soustraction RGB(255, 229, 204). `is_subtract_solid?` ne lisait que la matière de l'instance : les 176 outils étaient unis à la base au lieu d'être soustraits (union de 177 objets, d'où aussi la lenteur). Test rapide (base + 1 outil) : volume 2 000 750 168 → 2 002 632 181 (union) avec le code 2.5.0, → 2 001 230 713 (soustraction) avec la détection corrigée.
+- **solid_batch/main.rb** — `is_subtract_solid?` : matière de l'instance (comme avant) ou toutes les faces de la couleur de soustraction (matière avant, sinon arrière, sinon celle de l'instance) ; nouvelles méthodes `subtract_face_count`, `partly_subtract_colored?`, `shown_color`, `clear_subtract_faces`. Combine All : question Oui/Non quand des solides de base n'ont qu'une partie de leurs faces de cette couleur (Non : rien de modifié, ces solides sélectionnés) ; après la phase 2, faces du résultat de la couleur de soustraction remises à la matière par défaut (opération enchaînée, même annulation). *Set Subtract Color* : à défaut de matière sur l'instance, couleur commune de toutes les faces.
+- **solid_batch/version.rb**, **solid_batch.rb** — Version 2.5.1.
+- **tools/tests/run_tests.rb** — Réponses des `UI.messagebox` pilotables (`answers`) ; T04 : aucune face de la couleur de soustraction ne reste (vérification au lieu d'une note) ; T16 (natif et moteur Ruby) : outil aux faces peintes, outil peint sauf une face (Non / Oui) ; T17 : *Set Subtract Color*.
+- **tools/tests/run_tests.ps1** — Sauvegarde de `PrivatePreferences.json` avant de l'écrire (`Backup-Preferences`, repris de Solid Progress : `%USERPROFILE%\claude-backups\<date>\LOCALAPPDATA\…`, 5 dernières gardées ; copie ratée → fichier non touché).
+- **Documentation** — FSD FR/EN (EF-01, EF-03, méthodes, flux, erreurs, historique 2.5.1), manuels FR/EN (outils peints par faces, message « only some of their faces », parois des trous remises à la matière par défaut), README (démarrage rapide), PRD (EF-08 à EF-10, critères, décision).
+- **Tests** : SketchUp 2021 : 55 réussis, 0 échec (333 vérifications) ; Make 2017 : 32 réussis, 0 échec (186). Premier passage sous 2017 : T16 « Oui » en échec à cause du test (le résultat de l'union y est le composant, premier de la sélection ; le test ne cherchait que des groupes), test corrigé. `exemple.skp` avec le plugin installé : 176 outils sur 176 reconnus, base + 1 outil puis + 5 outils soustraits, aucune face de la couleur de soustraction sur le résultat. Test de l'utilisateur : OK.
+- **build/solid_batch.rbz** — Reconstruit (2.5.1, 19 fichiers, chemins avec `/`).
+- **PRD.md** — EF-08 à EF-10 livrées en v2.5.1, historique des livraisons.
+- **docs/SKETCHUCATION.md** (exclu de git, sauvegardé avant) — Version 2.5.1, notes de version, démarrage rapide, message « only some of their faces ».
+- Étiquette `v2.5.1` et release GitHub avec le `.rbz`.
+
 ## Session du 2026-10-26
 
 ### Préparation de la reprise (aucun code)

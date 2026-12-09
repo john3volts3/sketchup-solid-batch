@@ -88,6 +88,7 @@ module SolidBatch
       @status = []
       @inputs = []
       @prompts = []
+      @answers = []
       @writes = []
       @tests = []
       define_tests
@@ -115,6 +116,11 @@ module SolidBatch
     # Arguments of the UI.inputbox calls.
     def self.prompts
       @prompts
+    end
+
+    # Answers of the next UI.messagebox calls (IDOK when empty).
+    def self.answers
+      @answers
     end
 
     # Sketchup.write_default calls: [section, key, value].
@@ -218,7 +224,7 @@ module SolidBatch
       ui.send(:alias_method, :sb_tests_inputbox, :inputbox) unless ui.method_defined?(:sb_tests_inputbox)
       UI.define_singleton_method(:messagebox) do |*args|
         tests.messages << args.first.to_s
-        1
+        tests.answers.empty? ? IDOK : tests.answers.shift
       end
       UI.define_singleton_method(:inputbox) do |*args|
         tests.prompts << args
@@ -565,6 +571,19 @@ module SolidBatch
       material(model, 'SB Test Base', [200, 180, 120])
     end
 
+    # A component cylinder of radius 2 through a 20 x 20 x 10 plate at y,
+    # without material on the instance: all its faces painted with the
+    # subtract color, or all but the top face (partly). [base, tool].
+    def self.plate_and_painted_tool(model, y, partly = false)
+      base = box(model.entities, 0, y, 0, 20, 20, 10, base_material(model))
+      tool = cylinder(model.entities, 10, y + 10, -2, 2, 14)
+      tool.entities.grep(Sketchup::Face).each do |f|
+        next if partly && f.normal.z > 0.9
+        f.material = subtract_material(model)
+      end
+      [base, tool.to_component]
+    end
+
     def self.select(model, *entities)
       model.selection.clear
       model.selection.add(entities.flatten)
@@ -823,7 +842,7 @@ module SolidBatch
         painted = tests.inner(result).grep(Sketchup::Face).count do |f|
           f.material && SolidBatch.color_match?(f.material.color, subtract)
         end
-        c.note("faces of the subtract color on the result: #{painted}")
+        c.check(painted.zero?, "no face of the subtract color left on the result (#{painted})")
         c.note("status bar: #{tests.status.last}")
       end
 
@@ -869,7 +888,94 @@ module SolidBatch
         arcs = tests.arc_edges(tests.inner(repaired))
         c.check(arcs == 96, "auto-repair Yes: 96 edges in native circles (#{arcs})")
       end
+
+      # T16: subtract solid recognized by the color of all its faces (no
+      # material on the instance); only some faces of the subtract color:
+      # Combine All asks first (No: nothing changed; Yes: united).
+      test "T16 Combine All, #{engine}: faces painted with the subtract color" do |c, model|
+        tests.use_engine(ruby)
+        drilled = 4000 - tests.prism_area(2, 24) * 10
+        y = 600 + dy
+        base, tool = tests.setup(model) { tests.plate_and_painted_tool(model, y) }
+        c.check(tool.material.nil? && SolidBatch.is_subtract_solid?(tool), 'all faces painted: subtract solid')
+        c.check(!SolidBatch.is_subtract_solid?(base), 'base: not a subtract solid')
+        tests.combine(model, :union, [base, tool])
+        c.check(tests.messages.empty?, 'no message', tests.messages.join(' / '))
+        found = tests.groups_in(model, y)
+        result = found.first
+        c.check(found.length == 1 && !tool.valid?, 'one solid left, tool erased', "#{found.length} group(s)")
+        c.check(result && (result.volume - drilled).abs < 0.01,
+                "hole subtracted (#{drilled.round(3)})", result ? result.volume.round(3).to_s : 'none')
+        if result
+          sub = SolidBatch.subtract_color
+          painted = tests.inner(result).grep(Sketchup::Face).count do |f|
+            [f.material, f.back_material].any? { |m| m && SolidBatch.color_match?(m.color, sub) }
+          end
+          c.check(painted.zero?, "no face of the subtract color left on the result (#{painted})")
+          c.check(!SolidBatch.partly_subtract_colored?(result), 'result: no warning at the next Combine All')
+        end
+
+        y = 640 + dy
+        base, tool = tests.setup(model) { tests.plate_and_painted_tool(model, y, true) }
+        c.check(SolidBatch.partly_subtract_colored?(tool) && !SolidBatch.is_subtract_solid?(tool),
+                'all faces but one painted: partly, not a subtract solid')
+        volumes = [base, tool].map { |s| s.volume.round(3) }.sort
+        tests.answers.replace([IDNO])
+        tests.combine(model, :union, [base, tool])
+        c.check(tests.messages.length == 1 && tests.messages.first.include?('only some of their faces'),
+                'partly: warning asked', tests.messages.join(' / '))
+        c.check(tests.answers.empty?, 'one question asked')
+        c.check(base.valid? && tool.valid? && [base, tool].map { |s| s.volume.round(3) }.sort == volumes,
+                'No: nothing changed')
+        c.check(model.selection.to_a == [tool], 'No: the partly painted solid is selected')
+
+        tests.answers.replace([IDYES])
+        tests.combine(model, :union, [base, tool])
+        c.check(tests.messages.length == 1 && tests.answers.empty?, 'Yes: no other message',
+                tests.messages.join(' / '))
+        # The result is the first solid of the selection: the group or the
+        # component (selection order depends on the SketchUp version).
+        found = model.entities.select do |e|
+          (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) &&
+            e.bounds.min.y >= y - 0.5 && e.bounds.max.y <= y + 30.5
+        end
+        united = 4000 + tests.prism_area(2, 24) * 4
+        c.check(found.length == 1 && (found.first.volume - united).abs < 0.01,
+                "Yes: united, one solid of volume #{united.round(3)}",
+                found.map { |g| g.volume.round(3) }.inspect)
+      end
       end # engines
+
+      test 'T17 Set Subtract Color: object color, then color of all its faces' do |c, model|
+        y = 800
+        painted, mixed, plain = tests.setup(model) do
+          a = tests.box(model.entities, 0, y, 0, 5, 5, 5)
+          a.entities.grep(Sketchup::Face).each { |f| f.material = tests.material(model, 'SB Test Blue', [10, 20, 230]) }
+          b = tests.box(model.entities, 10, y, 0, 5, 5, 5)
+          b.entities.grep(Sketchup::Face).each_with_index do |f, i|
+            f.material = tests.material(model, i.zero? ? 'SB Test Green' : 'SB Test Blue', i.zero? ? [10, 200, 30] : [10, 20, 230])
+          end
+          [a, b, tests.box(model.entities, 20, y, 0, 5, 5, 5, tests.base_material(model))]
+        end
+        rgb = lambda do
+          tests.writes.select { |w| w[0] == 'SolidBatch' && w[1].start_with?('subtract_color') }.map { |w| w[2] }
+        end
+        tests.messages.clear
+        tests.writes.clear
+        tests.select(model, painted)
+        SolidBatch.do_set_subtract_color
+        c.check(rgb.call == [10, 20, 230], 'faces all of one color: that color saved', tests.writes.inspect)
+        tests.writes.clear
+        tests.messages.clear
+        tests.select(model, mixed)
+        SolidBatch.do_set_subtract_color
+        c.check(tests.writes.empty? && tests.messages.first.to_s.include?('Select a group or component'),
+                'faces of two colors: nothing saved, message', tests.messages.join(' / '))
+        tests.writes.clear
+        tests.select(model, painted, plain)
+        SolidBatch.do_set_subtract_color
+        c.check(rgb.call == [200, 180, 120], 'object with a material first (as before)', tests.writes.inspect)
+      end
 
       test 'T06 Combine All: messages (selection)' do |c, model|
         y = 200

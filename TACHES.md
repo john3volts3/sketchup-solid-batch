@@ -65,8 +65,10 @@ Les notes propres à ce PC sont dans `TACHES.local.md` (exclu de git) : à lire 
 
 - ~~Échec d'une étape au milieu d'un lot : tout annuler automatiquement ?~~ Fait en 2.4.1 (le modèle revenait déjà comme avant ; message clair, solide sélectionné).
 - ~~Règles de l'Extension Warehouse sur le code tiers MIT~~ : Extension Warehouse non visée (décision 2.5.0, PRD § 9).
+- **SketchUcation 2.5.1** (livrée le 2026-12-09) : mettre la page à jour (version, Release Notes, Quick Start, Documentation > Troubleshooting, `.rbz`) à partir de `docs/SKETCHUCATION.md`, à faire avec l'utilisateur connecté.
 - **SketchUcation** : page mise à jour en 2.5.0 le 2026-10-26 (version, description courte, Overview, Documentation, Release Notes, `.rbz`). Le retrait de l'ancien `.rbz` a dépublié le plugin ; republication demandée, **en attente de validation par les administrateurs**. Vérifier qu'il réapparaît dans le PluginStore.
 - Solid Procedural et Solid for Maker : même schéma (Make débloqué, une seule ligne, un seul test Pro) et mêmes points de licence, à faire dans leurs sessions (notes déposées dans leurs listes de tâches le 2026-10-26).
+- ~~`tools/tests/run_tests.ps1` : sauvegarder `PrivatePreferences.json` avant de l'écrire~~ (fait le 2026-12-09, 2.5.1) (règle « Sauvegarde avant modification de fichiers hors git » du CLAUDE.md général, 2026-10-26 : copie dans `%USERPROFILE%\claude-backups\<date>\LOCALAPPDATA\…`, 5 dernières gardées, échec de la copie → fichier non touché). Modèle : `Backup-Preferences` du lanceur de Solid Procedural (`../sketchup-solid-procedural/tools/tests/run_tests.ps1`). Note déposée depuis la session Solid Procedural.
 
 ## Pièges connus (venus de Solid Procedural et de Solid for Maker)
 
@@ -77,3 +79,7 @@ Les notes propres à ce PC sont dans `TACHES.local.md` (exclu de git) : à lire 
 - Limites du moteur des cercles (communes à tous ces plugins) : cercle partagé par deux surfaces courbes (fraisurage dont le cône rejoint le trou : « cylinder end with a line attached ») et trou à cheval sur une ligne entre deux faces coplanaires, non reconstruits en natif.
 - Ne jamais fermer une session SketchUp ouverte par l'utilisateur ; les lanceurs refusent de démarrer si SketchUp tourne.
 - `PrivatePreferences.json` de SketchUp est en UTF-8 sans BOM : ne jamais le lire avec `Get-Content -Raw` sous Windows PowerShell 5.1 (lu en ANSI, réécrit en UTF-8 : il a grossi jusqu'à 1,96 Go le 2026-10-26 et SketchUp 2021 ne démarrait plus). `[IO.File]::ReadAllText` / `WriteAllText` avec `UTF8Encoding($false)`, et ne pas toucher un fichier de plus de 20 Mo (corrigé dans `tools/tests/run_tests.ps1`).
+
+- **Solid Procedural renommé Solid Progress 2.0.0** (2026-10-26, à cause des *Procedural Components* de SketchUp 2027) : dépôt `sketchup-solid-progress`, plugin `solid_progress.rb` / `solid_progress/` ; identifiants du code (`SolidProcedural`) inchangés. Mettre à jour les mentions de « Solid Procedural » dans les documents de ce projet (README, manuels, PRD, FSD, `OPTIMISATION_REPAIR_HOLES.md`, commentaires de `circle_restore`) ; laisser l'historique tel quel. Note déposée depuis la session Solid Progress.
+
+- [ ] **URGENT : données personnelles dans l'historique Git** (constat du 2026-10-26 depuis la session Solid Progress) : chemins absolus personnels et nom d'utilisateur Windows dans d'anciens commits. Même procédure que Solid Progress (voir son `JOURNAL.md`, « Nettoyage de l'historique Git ») : bundle de sauvegarde, `git filter-branch` dans un clone temporaire, vérification à 0 occurrence, suppression puis recréation du dépôt GitHub, releases recréées, dépôt local remis sur le nouvel historique. Règle « Données personnelles dans les dépôts git » du CLAUDE.md général.

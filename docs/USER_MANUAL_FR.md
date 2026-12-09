@@ -28,9 +28,10 @@ Fusionne tous les solides selectionnes en un seul, en utilisant `union` natif po
 **Comportement :**
 1. Separe la selection en deux ensembles selon la couleur de soustraction :
    - **Solides de base** — tous les solides qui N'ONT PAS la couleur de soustraction
-   - **Solides-outils** — tous les solides qui ONT la couleur de soustraction
+   - **Solides-outils** — tous les solides qui ONT la couleur de soustraction : le groupe/composant lui-meme est peint, **ou toutes ses faces** le sont (faces peintes en mode edition du groupe/composant)
+   - Si un solide n'a qu'**une partie** de ses faces de cette couleur, Combine All le signale avant de commencer (voir le message « only some of their faces » plus bas)
 2. **Phase 1 (Union) :** Fusionne tous les solides de base en un seul par appels sequentiels a `union`. S'il n'y a qu'un seul solide de base, cette phase est ignoree.
-3. **Phase 2 (Subtract) :** Soustrait chaque solide-outil du solide fusionne, un par un.
+3. **Phase 2 (Subtract) :** Soustrait chaque solide-outil du solide fusionne, un par un. La soustraction peint les parois des trous avec la couleur de l'outil : ces faces reprennent ensuite la matiere par defaut, le resultat garde la couleur de la base.
 4. **Phase 3 (Restauration des cercles ET arcs) :** Détecte les cercles ET les arcs cassés par les opérations booléennes natives et les reconstruit en **vrais cercles et arcs natifs** de SketchUp (inférence du centre, rayon et segments dans *Infos sur l'entité*). Quand la reconstruction native est impossible, ils sont soudés en une `Curve` sélectionnable en un clic (voir [Ce que produit la Phase 3](#ce-que-produit-la-phase-3)). Cette phase peut être désactivée pour les très gros objets via **Set Repair Options**.
 5. L'operation entiere est encapsulee dans une seule etape d'annulation.
 
@@ -51,7 +52,7 @@ Meme principe que Combine All (Union), mais utilise `outer_shell` au lieu de `un
 Enregistre une couleur pour identifier les solides a soustraire lors des operations Combine All.
 
 **Comment l'utiliser :**
-1. Selectionnez un groupe ou composant auquel un materiau/couleur est applique
+1. Selectionnez un groupe ou composant auquel un materiau/couleur est applique (a l'objet lui-meme, ou a toutes ses faces)
 2. Cliquez sur **Set Subtract Color**
 3. La couleur est sauvegardee et persiste entre les sessions SketchUp
 
@@ -115,7 +116,7 @@ Un bilan s'affiche dans la barre de statut et, avec la raison de chaque soudure,
 
 1. **Modelez vos solides** — Creez tous les groupes/composants que vous voulez combiner. Assurez-vous qu'ils sont tous des solides valides (les Infos sur l'entite doivent afficher "Groupe solide" ou "Composant solide").
 
-2. **Peignez les outils** — Appliquez une couleur specifique (ex. rouge) a tous les objets qui doivent etre soustraits du resultat final.
+2. **Peignez les outils** — Appliquez une couleur specifique (ex. rouge) a tous les objets qui doivent etre soustraits du resultat final : peignez l'objet lui-meme, ou toutes ses faces.
 
 3. **Enregistrez la couleur de soustraction** — Selectionnez un des objets-outils peints et cliquez sur **Set Subtract Color**. Vous n'avez besoin de le faire qu'une seule fois (la couleur est memorisee).
 
@@ -165,6 +166,11 @@ Votre selection contient moins de 2 solides valides. Verifiez que :
 
 ### "No base objects found"
 Tous les objets selectionnes ont la couleur de soustraction. Au moins un objet doit avoir une couleur differente pour servir de base.
+
+### « N object(s) have only some of their faces in the subtract color »
+Ces objets n'ont qu'une partie de leurs faces de la couleur de soustraction : ils ne sont pas soustraits, mais unis comme objets de base. Combine All demande s'il faut continuer :
+- **Oui** : Combine All continue, ces objets sont unis a la base.
+- **Non** : rien n'est modifie et ces objets sont **selectionnes**. Pour les soustraire, peignez toutes leurs faces (ou l'objet lui-meme) avec la couleur de soustraction, puis relancez Combine All.
 
 ### « Combine All failed at step 3 of 5: Subtract 2 of 4, group "…" at (…) »
 Une des opérations booléennes n'a pas pu donner un solide valide. **Rien n'a été modifié** : les étapes déjà faites sont annulées elles aussi, et le modèle est exactement comme avant Combine All. Le message nomme l'étape (son numéro, l'opération) et le solide de cette étape (son nom et sa position), et ce solide est **sélectionné**.

@@ -28,9 +28,10 @@ Merges all selected solids into one, using native `union` for base solids and na
 **Behavior:**
 1. Separates the selection into two sets based on the subtract color:
    - **Base solids** — all solids that do NOT have the subtract color
-   - **Tool solids** — all solids that DO have the subtract color
+   - **Tool solids** — all solids that DO have the subtract color: the group/component itself is painted, **or all its faces** are (faces painted while editing the group/component)
+   - If a solid has only **some** of its faces in that color, Combine All tells you before it starts (see ["only some of their faces"](#n-objects-have-only-some-of-their-faces-in-the-subtract-color))
 2. **Phase 1 (Union):** Merges all base solids into one using sequential `union` calls. If there is only one base solid, this phase is skipped.
-3. **Phase 2 (Subtract):** Subtracts each tool solid from the merged base, one by one.
+3. **Phase 2 (Subtract):** Subtracts each tool solid from the merged base, one by one. The subtraction paints the walls of the holes with the tool's color: those faces then get the default material back, so the result keeps the color of the base.
 4. **Phase 3 (Circle AND arc restoration):** Detects circles AND arcs broken by the native boolean operations and rebuilds them as **native SketchUp circles and arcs** (center inference, radius and segments in Entity Info). When a native rebuild is not possible, they are welded into a `Curve` selectable in a single click (see [What Phase 3 produces](#what-phase-3-produces)). This phase can be disabled for very large objects via **Set Repair Options**.
 5. The entire operation is wrapped in a single undo step.
 
@@ -51,7 +52,7 @@ Same workflow as Combine All (Union), but uses `outer_shell` instead of `union` 
 Registers a color to identify which solids should be subtracted during Combine All operations.
 
 **How to use:**
-1. Select a group or component that has a material/color applied to it
+1. Select a group or component that has a material/color applied to it (to the object itself, or to all its faces)
 2. Click **Set Subtract Color**
 3. The color is saved and persists across SketchUp sessions
 
@@ -115,7 +116,7 @@ A summary is shown in the status bar and, with the reason of each weld, in the R
 
 1. **Model your solids** — Create all the groups/components you want to combine. Make sure they are all valid solids (Entity Info should show "Solid Group" or "Solid Component").
 
-2. **Paint the tools** — Apply a specific color (e.g., red) to all objects that should be subtracted from the final result.
+2. **Paint the tools** — Apply a specific color (e.g., red) to all objects that should be subtracted from the final result: paint the object itself, or all its faces.
 
 3. **Register the subtract color** — Select one of the painted tool objects and click **Set Subtract Color**. You only need to do this once (the color is remembered).
 
@@ -165,6 +166,11 @@ Your selection contains fewer than 2 valid solids. Check that:
 
 ### "No base objects found"
 All selected objects have the subtract color. At least one object must have a different color to serve as the base.
+
+### "N object(s) have only some of their faces in the subtract color"
+These objects have only some of their faces in the subtract color: they are not subtracted, but united as base objects. Combine All asks whether to continue:
+- **Yes**: Combine All continues, these objects are united to the base.
+- **No**: nothing is changed and these objects are **selected**. To subtract them, paint all their faces (or the object itself) with the subtract color, then run Combine All again.
 
 ### "Combine All failed at step 3 of 5: Subtract 2 of 4, group "…" at (…)"
 One of the boolean operations could not give a valid solid. **Nothing was changed**: the steps already done are undone too, and the model is exactly as it was before Combine All. The message names the step (its number, the operation) and the solid of that step (its name and position), and that solid is **selected**.

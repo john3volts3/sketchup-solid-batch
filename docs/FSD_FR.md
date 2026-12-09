@@ -1,7 +1,7 @@
 # Solid Batch — Specification Fonctionnelle Detaillee
 
-**Version :** 2.5.0
-**Date :** 2026-10-26
+**Version :** 2.5.1
+**Date :** 2026-12-09
 **Auteur :** DRO
 
 ---
@@ -54,7 +54,7 @@ Solid Batch est un plugin SketchUp (Pro et Make) qui permet d'effectuer des oper
 |-------|-------------|
 | **Entree** | Selection de 2+ groupes/composants solides |
 | **Precondition** | Au moins un solide ne doit PAS avoir la couleur de soustraction |
-| **Traitement** | 1. Separer la selection en solides de base et solides-outils par couleur de soustraction. 2. Fusionner sequentiellement tous les solides de base avec `Group#union`. 3. Soustraire sequentiellement tous les solides-outils avec `Group#subtract`. |
+| **Traitement** | 1. Separer la selection en solides de base et solides-outils par couleur de soustraction : un solide est un outil si le groupe/composant lui-meme a cette couleur, **ou si toutes ses faces l'affichent** (faces peintes a l'interieur ; pour chaque face : matiere avant, sinon arriere, sinon celle du groupe/composant). Si des solides de base n'ont qu'une partie de leurs faces de cette couleur : question Oui/Non (« N object(s) have only some of their faces in the subtract color… Continue? ») ; Non = rien n'est modifie, ces solides sont selectionnes. 2. Fusionner sequentiellement tous les solides de base avec `Group#union`. 3. Soustraire sequentiellement tous les solides-outils avec `Group#subtract`. 4. Les faces du resultat qui ont la couleur de soustraction (parois des trous, peintes par la soustraction avec la couleur de l'outil) reprennent la matiere par defaut (avant et arriere), dans la meme etape d'annulation : le resultat garde la couleur de la base et ne declenche pas la question Oui/Non a l'execution suivante. |
 | **Sortie** | Un seul groupe/composant solide contenant le resultat |
 | **Annulation** | L'operation entiere est annulee par un seul Ctrl+Z |
 | **Gestion d'erreur** | Si une étape échoue (résultat nul ou non solide, ou erreur) : l'étape est annulée et, avec elle, toutes les étapes déjà faites (SketchUp annule toute la chaîne d'opérations enchaînées, vérifié par T14) ; le modèle revient comme avant Combine All, l'action précédente de l'utilisateur reste. Message : étape n sur N, opération (ex. « Subtract 2 of 3 »), solide (nom, position), raison ; ce solide est sélectionné |
@@ -74,8 +74,8 @@ Solid Batch est un plugin SketchUp (Pro et Make) qui permet d'effectuer des oper
 
 | Champ | Description |
 |-------|-------------|
-| **Entree** | Selection contenant au moins un groupe/composant avec un materiau applique |
-| **Traitement** | Lire la couleur du materiau de la premiere entite correspondante ; persister les valeurs RGB dans le registre SketchUp |
+| **Entree** | Selection contenant au moins un groupe/composant avec un materiau applique, ou dont toutes les faces affichent une seule couleur |
+| **Traitement** | Lire la couleur du materiau du premier groupe/composant qui en a un ; sinon la couleur commune des faces du premier groupe/composant dont toutes les faces ont la meme couleur ; persister les valeurs RGB dans le registre SketchUp |
 | **Sortie** | Message de confirmation affichant la couleur RGB enregistree |
 | **Persistance** | La couleur est stockee dans le registre SketchUp sous le namespace `SolidBatch` ; survit au redemarrage de l'application |
 | **Defaut** | Rouge (255, 0, 0) si aucune couleur n'a ete definie |
@@ -174,13 +174,17 @@ solid_batch/
 SolidBatch                  # Namespace principal
   PLUGIN_DIR                  # Chemin du repertoire du plugin
   PLUGIN_NAME                 # "Solid Batch"
-  VERSION                     # "2.4.0"
+  VERSION                     # "2.5.1"
 
   # Gestion des couleurs
   subtract_color()            # Lire la couleur persistee
   save_subtract_color(color)  # Ecrire la couleur dans le registre
   color_match?(c1, c2)        # Comparer deux couleurs par RGB
-  is_subtract_solid?(entity)  # Verifier si l'entite a la couleur de soustraction
+  is_subtract_solid?(entity)  # Outil : l'entite, ou toutes ses faces, ont la couleur de soustraction
+  partly_subtract_colored?(e) # Base dont une partie seulement des faces a cette couleur (question Oui/Non)
+  subtract_face_count(e)      # [faces de la couleur de soustraction, faces]
+  shown_color(e)              # Couleur commune de toutes les faces, ou nil
+  clear_subtract_faces(s)     # Faces du resultat de la couleur de soustraction -> matiere par defaut
 
   # Options de réparation des cercles et arcs
   auto_repair_large()         # Lire le toggle Yes/No persisté
@@ -228,7 +232,10 @@ Verifier l'edition (Sketchup.is_pro?) — sans Pro : moteur Ruby (option Pro seu
 get_solids(2) — valider la selection
   |
   v
-Separer les solides par couleur de soustraction
+Separer les solides par couleur de soustraction (objet, ou toutes ses faces)
+  |
+  v
+Bases dont une partie des faces a cette couleur ? -> Oui/Non (Non : rien de modifie, selection)
   |
   v
 Phase 1 : union/outer_shell sequentiel des solides de base
@@ -245,6 +252,9 @@ Phase 1 : union/outer_shell sequentiel des solides de base
   |     tool[1].subtract(result) -> commit -> ...
   |
   +---> Barre de statut : "Solid Batch — Subtract 7/13 (54%)"
+  |
+  +---> Faces du resultat de la couleur de soustraction -> matiere par defaut
+  |     (start_operation(transparent = true), clear_subtract_faces)
   |
   +---> Phase 3 : restauration des cercles ET arcs sur le résultat final
   |   edge_count = CircleRestore.count_edges(result)
@@ -321,6 +331,7 @@ Tous les messages utilisateur utilisent `UI.messagebox` avec `MB_OK`. Les messag
 | Moins de 2 solides selectionnes | Afficher le decompte, abandonner |
 | Sans SketchUp Pro, option Pro seulement (ligne décommentée) | Afficher « PRO Only vs. main.rb:<ligne> », abandonner (rien n'est modifié) |
 | Tous les solides ont la couleur de soustraction | Afficher "aucun objet de base", abandonner |
+| Solide de base dont une partie seulement des faces a la couleur de soustraction | Question Oui/Non ; Oui : il est uni comme base ; Non : rien n'est modifie, ces solides sont selectionnes |
 | Etape booleenne echoue (resultat nil/invalide) | Annuler l'étape et les étapes déjà faites (modèle comme avant), message : étape n/N, opération, solide (nom, position), raison ; solide sélectionné |
 | Echec de la restauration des cercles/arcs (Phase 3) | Annuler la Phase 3 seule (résultat booléen conservé, cercles laissés dans leur état), journaliser la backtrace, afficher un message |
 | Exception pendant une étape | Comme un échec d'étape, avec le message de l'erreur ; entre deux étapes (aucune opération ouverte), les étapes déjà faites sont annulées par `Sketchup.undo` ; backtrace (10 premières lignes) dans la console |
@@ -339,3 +350,4 @@ Tous les messages utilisateur utilisent `UI.messagebox` avec `MB_OK`. Les messag
 | 2.4.0 | 2026-10-26 | Cercles et arcs natifs aussi avant SketchUp 2020.1 (la garde `weld` ne bloque plus que la soudure de secours) ; *Set Repair Options* dans toutes les versions. `repair_holes` accéléré par des grilles (résultat identique ; plaque à 20 trous 9,6 → 2,2 s). Sans SketchUp Pro, Combine All affiche « PRO Only » (un seul contrôle de l'édition, `Sketchup.is_pro?`) ; contrôle `respond_to?(mode)` retiré. Ajout de `solid_operations.rb` (moteur booléen Ruby de Solid for Maker 1.0.1, Eneroth Solid Tools, MIT). Batterie de tests automatique `tools/tests` (SketchUp 2021 et Make 2017). |
 | 2.4.1 | 2026-10-26 | Échec d'une étape de Combine All : message clair (étape n/N, opération, solide avec nom et position, raison), solide de l'étape sélectionné, modèle inchangé (vérifié : SketchUp annule toute la chaîne, T14 ; échecs forcés au début, au milieu, à la fin et erreur Ruby, T13). Erreur entre deux étapes : étapes déjà faites annulées. |
 | 2.5.0 | 2026-10-26 | SketchUp Make : Combine All par le moteur Ruby par défaut ; une seule ligne (commentée) réserve Combine All à Pro (« PRO Only vs. main.rb:<ligne> »). Notice MIT d'Eneroth reprise exactement (« Copyright (c) 2017 Julia Christina Eneroth »). Batterie : tous les tests de Combine All aussi avec le moteur Ruby (Make 2017, et Make simulé sous Pro). |
+| 2.5.1 | 2026-12-09 | Solide à soustraire reconnu aussi quand ce sont ses faces (et non le groupe/composant) qui ont la couleur de soustraction ; avant, il était uni à la base au lieu d'être soustrait. Base dont une partie seulement des faces a cette couleur : question Oui/Non avant Combine All. Faces du résultat peintes de la couleur de soustraction par la soustraction : matière par défaut. *Set Subtract Color* accepte un solide dont toutes les faces ont une seule couleur. Tests T16, T17 ; T04 vérifie qu'aucune face de la couleur de soustraction ne reste. |
