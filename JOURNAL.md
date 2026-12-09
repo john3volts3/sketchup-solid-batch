@@ -25,6 +25,11 @@
 - **docs/SKETCHUCATION.md** (exclu de git, sauvegardé avant) — Version 2.5.1, notes de version, démarrage rapide, message « only some of their faces ».
 - Étiquette `v2.5.1` et release GitHub avec le `.rbz`.
 
+### Mise à jour SketchUcation 2.5.1 (aucun code)
+
+- **SketchUcation PluginStore** (Dev Tools, par le navigateur, utilisateur connecté lui-même) — `.rbz` remplacé par « Upload new release » (la page indique que la publication n'est pas touchée ; le plugin est resté publié) ; Details : version `2.5.1` ; Release notes : v2.5.1 ; Quick start et Documentation : « the object itself, or all its faces » ; Documentation > Troubleshooting : message « only some of their faces ». Overview inchangé. Page publique vérifiée : v2.5.1, mise à jour le 2026-12-09. La republication 2.5.0 avait été validée entre-temps.
+- **TACHES.md** — SketchUcation 2.5.1 fait ; republication 2.5.0 constatée.
+
 ## Session du 2026-10-26
 
 ### Préparation de la reprise (aucun code)
